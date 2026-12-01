@@ -1485,7 +1485,10 @@ impl Launcher {
                         [content_x + 12.0, btn_y + 4.0, play_w - 24.0, 26.0],
                         my3_text(),
                         if installed {
-                            &horizon_client::lang::get_or("night.launcher.starting", "Starting NIGHT…")
+                            &horizon_client::lang::get_or(
+                                "night.launcher.starting",
+                                "Starting NIGHT…",
+                            )
                         } else {
                             "Opening setup…"
                         },
