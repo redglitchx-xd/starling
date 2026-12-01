@@ -36,7 +36,7 @@ ROOT = Path(__file__).resolve().parents[2]
 HERE = Path(__file__).resolve().parent
 
 APPLICATION_ID = "io.github.juanluci.starling"
-LABEL = "Starling"
+LABEL = "NIGHT"
 # --dev and --preview: an app of its own, installed beside the release (which a build signed with
 # another key cannot install over), with its own folder (StarlingActivity.sharedFolder: StarlingDev,
 # StarlingPreview) and its own sign-in and game files. Preview is what starling-client/starling's
@@ -381,7 +381,7 @@ def link_resources(aapt2, android_jar, out, assets, variant, abi=ABI):
         target = res / folder
         target.mkdir(parents=True)
         shutil.copyfile(
-            ROOT / "packaging" / "icons" / "hicolor" / size / "apps" / "horizon.png",
+            HERE / "brand" / f"night-{size.split('x')[0]}.png",
             target / "ic_launcher.png",
         )
     # The window themes (res/: the starting window's icon and background).
@@ -417,14 +417,62 @@ def link_resources(aapt2, android_jar, out, assets, variant, abi=ABI):
     )
 
 
+# ELF class and e_machine. Android supports little-endian binaries for these ABIs.
+ELF_ABIS = {
+    "armeabi-v7a": (1, 40),
+    "arm64-v8a": (2, 183),
+    "x86": (1, 3),
+    "x86_64": (2, 62),
+}
+
+
+def validate_native_library(path, abi):
+    """Reject wrong-architecture or malformed native libraries before packaging."""
+    if abi not in ELF_ABIS:
+        raise ValueError(f"Unsupported Android ABI: {abi}")
+    with path.open("rb") as library:
+        header = library.read(20)
+    validate_native_header(header, abi, str(path))
+
+
+def validate_native_header(header, abi, name):
+    if abi not in ELF_ABIS:
+        raise ValueError(f"Unsupported Android ABI: {abi}")
+    expected_class, expected_machine = ELF_ABIS[abi]
+    if (len(header) < 20 or header[:4] != b"\x7fELF" or header[4] != expected_class
+            or header[5] != 1 or header[6] != 1
+            or int.from_bytes(header[18:20], "little") != expected_machine):
+        raise ValueError(f"Native library {name} is not a compatible {abi} ELF")
+
+
 def add_code(base, libraries, dex, unsigned, abi=ABI):
     """`base` plus the activity's dex and the libraries, compressed: Android extracts them at
     install (extractNativeLibs), as it must for the Java launchers to run."""
+    if abi not in ELF_ABIS:
+        raise ValueError(f"Unsupported Android ABI: {abi}")
+    # The resource-only base must not smuggle another ABI into the finished APK.
+    with zipfile.ZipFile(base) as archive:
+        if any(name.startswith("lib/") for name in archive.namelist()):
+            raise ValueError("Base APK must not contain native libraries")
+    for name, path in libraries.items():
+        if not name.endswith(".so") or "/" in name or "\\" in name:
+            raise ValueError(f"Invalid native library name: {name}")
+        validate_native_library(path, abi)
     shutil.copyfile(base, unsigned)
     with zipfile.ZipFile(unsigned, "a") as apk:
         apk.write(dex, "classes.dex", compress_type=zipfile.ZIP_DEFLATED)
         for name, path in sorted(libraries.items()):
             apk.write(path, f"lib/{abi}/{name}", compress_type=zipfile.ZIP_DEFLATED)
+
+
+def apk_filename(abi, variant=None):
+    """Distinct names prevent debug/preview builds masquerading as releases."""
+    if abi not in TARGETS:
+        raise ValueError(f"Unsupported Android ABI: {abi}")
+    if variant is not None and variant not in VARIANTS:
+        raise ValueError(f"Unsupported Android variant: {variant}")
+    suffix = f"-{variant}" if variant else ""
+    return f"NIGHT-Android{suffix}-{abi}.apk"
 
 
 def sign(build_tools, aligned, apk, out):
@@ -576,7 +624,7 @@ def main():
     add_code(out / "base.apk", libraries, dex, out / "unsigned.apk", args.abi)
     aligned = out / "aligned.apk"
     run(tool(build_tools, "zipalign"), "-P", "16", "-f", "4", out / "unsigned.apk", aligned)
-    apk = out / f"starling{'-' + variant if variant else ''}-{VERSION_NAME}-{args.abi}.apk"
+    apk = out / apk_filename(args.abi, variant)
     sign(build_tools, aligned, apk, out)
     print(apk)
     if args.zip:

@@ -1,3 +1,9 @@
+> **NIGHT transition:** The intended project identity is NIGHT, an independent Android-focused
+> Minecraft PvP client. The rebrand and multi-architecture release work are incomplete;
+> the existing documentation below describes the inherited project, not a finished NIGHT release.
+> See [NIGHT transition and release readiness](docs/night-transition.md) for current limitations,
+> licensing and validation requirements. Not an official Minecraft product.
+
 <p align="center">
   <img src="https://img.shields.io/badge/Minecraft-Java%2026.3-5D9C3F" alt="Minecraft Java 26.3">
   <img src="https://img.shields.io/badge/Rust-stable-B7410E?logo=rust&logoColor=white" alt="Rust">

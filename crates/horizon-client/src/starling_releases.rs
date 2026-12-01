@@ -78,7 +78,7 @@ fn update_for_abi(latest: &serde_json::Value, current: &str, abi: &str) -> Optio
         return None;
     }
     let version = tag.trim_start_matches('v');
-    let name = format!("starling-{version}-{abi}.apk");
+    let name = format!("NIGHT-Android-{abi}.apk");
     let apk = latest["assets"]
         .as_array()?
         .iter()
@@ -234,30 +234,30 @@ mod tests {
     #[test]
     fn updates_select_the_process_abi_even_when_another_apk_is_listed_first() {
         let all = json!({"tag_name":"v0.3.0", "assets":[
-            asset("starling-0.3.0-arm64-v8a.apk"), asset("starling-0.3.0-armeabi-v7a.apk"),
-            asset("starling-0.3.0-x86.apk"), asset("starling-0.3.0-x86_64.apk")
+            asset("NIGHT-Android-arm64-v8a.apk"), asset("NIGHT-Android-armeabi-v7a.apk"),
+            asset("NIGHT-Android-x86.apk"), asset("NIGHT-Android-x86_64.apk")
         ]});
         for abi in ["arm64-v8a", "armeabi-v7a", "x86", "x86_64"] {
             assert_eq!(
                 update_for_abi(&all, "0.2.3", abi).unwrap().name,
-                format!("starling-0.3.0-{abi}.apk")
+                format!("NIGHT-Android-{abi}.apk")
             );
         }
         let release = json!({"tag_name":"v0.3.0", "assets":[
-            asset("starling-0.3.0-arm64-v8a.apk"), asset("starling-0.3.0-armeabi-v7a.apk")
+            asset("NIGHT-Android-arm64-v8a.apk"), asset("NIGHT-Android-armeabi-v7a.apk")
         ]});
         assert_eq!(
             update_for_abi(&release, "0.2.3", "armeabi-v7a")
                 .unwrap()
                 .name,
-            "starling-0.3.0-armeabi-v7a.apk"
+            "NIGHT-Android-armeabi-v7a.apk"
         );
         assert_eq!(
             update_for_abi(&release, "0.2.3", "arm64-v8a").unwrap().name,
-            "starling-0.3.0-arm64-v8a.apk"
+            "NIGHT-Android-arm64-v8a.apk"
         );
         let arm64_only =
-            json!({"tag_name":"v0.3.0", "assets":[asset("starling-0.3.0-arm64-v8a.apk")]});
+            json!({"tag_name":"v0.3.0", "assets":[asset("NIGHT-Android-arm64-v8a.apk")]});
         assert!(update_for_abi(&arm64_only, "0.2.3", "armeabi-v7a").is_none());
     }
 

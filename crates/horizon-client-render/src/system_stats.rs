@@ -146,6 +146,17 @@ impl Tier {
             Self::Low
         }
     }
+    /// Select conservative first-start defaults when the system reports very little
+    /// available memory. Missing readings are unknown and never interpreted as zero.
+    /// This does not change the player's saved settings or react during gameplay.
+    pub fn with_available_memory(ram_bytes: u64, fastest_mhz: u32, available: Option<u64>) -> Self {
+        const CRITICAL_AVAILABLE: u64 = 256 * 1024 * 1024;
+        if available.is_some_and(|bytes| bytes < CRITICAL_AVAILABLE) {
+            Self::Low
+        } else {
+            Self::of(ram_bytes, fastest_mhz)
+        }
+    }
     pub fn name(self) -> &'static str {
         match self {
             Self::Low => "low",
@@ -153,17 +164,21 @@ impl Tier {
             Self::High => "high",
         }
     }
-    /// This device's, where /proc and sysfs tell (Linux and Android).
+    /// This device's, where /proc and sysfs tell (Linux and Android). If the CPU
+    /// frequency is unavailable, choose Low instead of leaving desktop defaults on a phone.
     pub fn here() -> Option<Self> {
         let meminfo = fs::read_to_string("/proc/meminfo").ok()?;
-        let ram = kib_field(&meminfo, "MemTotal:")? * 1024;
-        let core = fastest_core(Path::new("/sys/devices/system/cpu"))?;
-        let khz: u32 = fs::read_to_string(core.join("cpuinfo_max_freq"))
-            .ok()?
-            .trim()
-            .parse()
-            .ok()?;
-        Some(Self::of(ram, khz / 1000))
+        let ram = kib_field(&meminfo, "MemTotal:")?.checked_mul(1024)?;
+        let mhz = fastest_core(Path::new("/sys/devices/system/cpu"))
+            .and_then(|core| fs::read_to_string(core.join("cpuinfo_max_freq")).ok())
+            .and_then(|text| text.trim().parse::<u32>().ok())
+            .map(|khz| khz / 1000);
+        let available = kib_field(&meminfo, "MemAvailable:").and_then(|kib| kib.checked_mul(1024));
+        Some(Self::with_available_memory(
+            ram,
+            mhz.unwrap_or(0),
+            available,
+        ))
     }
 }
 
@@ -282,6 +297,24 @@ mod tests {
         assert_eq!(Tier::of(11 * GIB / 2, 2850), Tier::Mid);
         assert_eq!(Tier::of(15 * GIB / 4, 3187), Tier::Low);
         assert_eq!(Tier::of(11 * GIB / 2, 2200), Tier::Low);
+        // An unavailable CPU frequency must not imply a fast device.
+        assert_eq!(Tier::of(2 * GIB, 0), Tier::Low);
+    }
+
+    #[test]
+    fn memory_pressure_is_conservative_and_unknown_is_not_zero() {
+        const GIB: u64 = 1 << 30;
+        const MIB: u64 = 1 << 20;
+        assert_eq!(
+            Tier::with_available_memory(8 * GIB, 3200, Some(255 * MIB)),
+            Tier::Low
+        );
+        assert_eq!(
+            Tier::with_available_memory(8 * GIB, 3200, Some(256 * MIB)),
+            Tier::High
+        );
+        assert_eq!(Tier::with_available_memory(8 * GIB, 3200, None), Tier::High);
+        assert_eq!(Tier::with_available_memory(2 * GIB, 3200, None), Tier::Low);
     }
 
     #[test]

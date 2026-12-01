@@ -13,7 +13,7 @@ name: android
 # horizon-debug, password android); a tag elsewhere publishes nothing.
 on:
   push:
-    branches: [android, starling, integration]
+    branches: [android, starling, integration, 'arena/**']
     tags: ['v*']
   pull_request:
     types: [opened, synchronize, reopened]
@@ -44,7 +44,32 @@ concurrency:
   group: android-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
+  rust-checks:
+    name: Pinned Rust formatting and workspace tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install host libraries and pinned Rust
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libasound2-dev libudev-dev
+          bash tools/ci/rustup_install.sh --profile minimal --component rust-src
+          rustc --version
+          cargo --version
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: night-rust-checks
+      - name: Check formatting
+        run: cargo fmt --all -- --check
+      - name: Build test helper and run workspace tests
+        run: |
+          cargo build -p horizon-mod-package --features runtime-process --example holder_actor
+          cargo test --workspace --lib --bins --tests
+          cargo test --workspace --doc
+
   apk:
+    needs: rust-checks
     strategy:
       fail-fast: false
       matrix:
@@ -70,8 +95,15 @@ jobs:
           java-version: '25'
       - name: Install the build-tools, platform and NDK build_apk.py pins
         run: |
-          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install \
-            "build-tools;35.0.0" "platforms;android-36" "ndk;28.2.13676358" > /dev/null
+          # Avoid a SIGPIPE from `yes` under GitHub's pipefail shell after sdkmanager exits.
+          python3 -c 'print("y\n" * 1000)' > "$RUNNER_TEMP/sdk-answers"
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install \
+            "build-tools;35.0.0" "platforms;android-36" "ndk;28.2.13676358" < "$RUNNER_TEMP/sdk-answers"
+          grep -Eq '^Pkg.Revision[[:space:]]*=[[:space:]]*28\.2\.13676358$' "$ANDROID_HOME/ndk/28.2.13676358/source.properties"
+          test -f "$ANDROID_HOME/platforms/android-36/android.jar"
+          test -x "$ANDROID_HOME/build-tools/35.0.0/aapt"
+          test -x "$ANDROID_HOME/build-tools/35.0.0/apksigner"
+          test -x "$ANDROID_HOME/build-tools/35.0.0/zipalign"
       - name: Install Rust for Android and cargo-ndk
         run: |
           # The Rust Horizon pins (tools/ci/rust-version), as its CI and the launcher's native mods build with.
@@ -114,6 +146,10 @@ jobs:
           test -n "$KEYSTORE" || exit 0
           mkdir -p target/android
           echo "$KEYSTORE" | base64 -d > target/android/debug.keystore
+      - name: Test Android packaging checks
+        run: |
+          python3 -m unittest discover -s tests -p 'test_android_apk_abis.py'
+          python3 -m unittest discover -s tests -p 'test_night_apk_verify.py'
       # Compile v2: the arm64 APK's game is a set of Rust libraries (the mod API's crates and the mod host among
       # them), so a native mod plays from a small library of its own beside them, which mod-builds' store builds
       # for this commit and profile (its store-base.yml runs this same build). The other ABIs have no store.
@@ -145,13 +181,29 @@ jobs:
           done
           bash packaging/android/native_build.sh . "$RUNNER_TEMP/native" "${bundles[@]}"
           mkdir -p target/android
-          for apk in "$RUNNER_TEMP"/native/starling-*.apk; do
+          for apk in "$RUNNER_TEMP"/native/NIGHT-Android*.apk; do
             cp "$apk" "target/android/$(basename "${apk%.apk}")-$(echo $MODS | tr ' ' '-').apk"
+          done
+      - name: Verify APK ABI, signature and alignment
+        env:
+          ABI: ${{ matrix.abi }}
+          PREVIEW_BUILD: ${{ env.PREVIEW }}
+        run: |
+          shopt -s nullglob
+          apks=(target/android/NIGHT-Android*.apk)
+          [ "${#apks[@]}" -gt 0 ] || { echo "No APK built"; exit 1; }
+          variant=()
+          if [ "$PREVIEW_BUILD" = true ]; then variant=(--variant preview); fi
+          for apk in "${apks[@]}"; do
+            python3 packaging/android/verify_apk.py "$apk" --abi "$ABI" "${variant[@]}" \
+              --apksigner "$ANDROID_HOME/build-tools/35.0.0/apksigner" \
+              --zipalign "$ANDROID_HOME/build-tools/35.0.0/zipalign" \
+              --aapt "$ANDROID_HOME/build-tools/35.0.0/aapt"
           done
       - uses: actions/upload-artifact@v4
         with:
-          name: starling-apk-${{ matrix.abi }}
-          path: target/android/starling-*.apk
+          name: NIGHT-apk-${{ matrix.abi }}
+          path: target/android/NIGHT-Android*.apk
           if-no-files-found: error
           # A test build with the release key installs over a release: anyone may download a public
           # repository's artifacts, so it goes after a day.
@@ -179,7 +231,8 @@ jobs:
   release:
     # Publish once, only after every architecture has built and signed successfully.
     needs: apk
-    if: github.repository == 'starling-client/starling' && startsWith(github.ref, 'refs/tags/v')
+    # Release publication is disabled until NIGHT signing, attribution and hardware validation are configured.
+    if: ${{ false }}
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -188,7 +241,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
-          pattern: starling-apk-*
+          pattern: NIGHT-apk-*
           path: target/android
           merge-multiple: true
       - name: Check all release APKs and build shared visuals
@@ -201,7 +254,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "$GITHUB_REF_NAME" target/android/starling-*.apk \
+          gh release create "$GITHUB_REF_NAME" target/android/NIGHT-Android*.apk \
             target/android/StarlingVisuals.zip \
             --title "Starling $GITHUB_REF_NAME" --notes-file packaging/android/release-notes.md \
             --latest

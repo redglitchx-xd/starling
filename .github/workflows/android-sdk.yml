@@ -176,7 +176,7 @@ jobs:
         if: always()
         with:
           name: starling-preview-dylib-arm64-v8a
-          path: target/android/starling-*.apk
+          path: target/android/NIGHT-Android*.apk
           if-no-files-found: ignore
       - uses: actions/upload-artifact@v4
         with:
@@ -184,14 +184,15 @@ jobs:
           path: ${{ runner.temp }}/native-libs
       # The Nightly players install, and the build Compile v2's store builds mods for (mod-builds' store-base.yml
       # takes this commit, the profile and the APK's URL, and checks its game's libraries against the APK's).
+      # Disabled until NIGHT owns its release destination and hardware validation is complete.
       - name: Publish the Nightly
-        if: inputs.nightly
+        if: ${{ false }}
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           short=${GITHUB_SHA:0:10}
           apk="$RUNNER_TEMP/starling-preview-nightly-$short-arm64-v8a.apk"
-          cp target/android/starling-*-arm64-v8a.apk "$apk"
+          cp target/android/NIGHT-Android*-arm64-v8a.apk "$apk"
           gh release create "nightly-$short" "$apk" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease \
             --title "Starling Preview nightly $(date -u +%Y-%m-%d) · $short (native mods)" \
             --notes "Starling Preview built from $GITHUB_SHA with the game as Rust libraries ($PROFILE profile), so native mods from Horizon's catalog load beside it. arm64-v8a only."

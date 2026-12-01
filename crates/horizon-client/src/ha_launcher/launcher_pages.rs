@@ -1187,7 +1187,7 @@ impl Launcher {
         self.targets.push((eq_btn_rect, Action::OpenControlEditor));
 
         let brand_w = (eq_btn_rect[0] - 66.0).max(70.0);
-        ui.text(Face::SemiBold, 16.0, 54.0, 10.0, my3_text(), "Starling");
+        ui.text(Face::SemiBold, 16.0, 54.0, 10.0, my3_text(), "NIGHT");
         let fitted_version = ui.fit_text(Face::Regular, 11.0, &self.app_version, brand_w);
         ui.text(
             Face::Regular,
@@ -1485,7 +1485,7 @@ impl Launcher {
                         [content_x + 12.0, btn_y + 4.0, play_w - 24.0, 26.0],
                         my3_text(),
                         if installed {
-                            "Starting Starling…"
+                            &horizon_client::lang::get_or("night.launcher.starting", "Starting NIGHT…")
                         } else {
                             "Opening setup…"
                         },
@@ -1500,7 +1500,7 @@ impl Launcher {
                         } else if installed {
                             "Play Minecraft 26.3"
                         } else {
-                            "Set up Starling"
+                            &horizon_client::lang::get_or("night.launcher.setup", "Set up NIGHT")
                         },
                         Action::Play,
                         true,
@@ -1530,19 +1530,26 @@ impl Launcher {
             self.catalog.scroll = self.catalog.scroll.min(self.wardrobe.view[2]);
         } else if page.is_catalog() {
             let header_y = 62.0 + slide_y;
+            let header = if page == Page::Mods {
+                horizon_client::lang::get_or("night.launcher.mods", "Mods")
+            } else if page == Page::Shaders {
+                horizon_client::lang::get_or("night.launcher.shaders", "NIGHT Shader Compatibility")
+            } else {
+                horizon_client::lang::get_or("night.launcher.resources", "NIGHT Resource Library")
+            };
+            let header_width = if matches!(page, Page::Shaders | Page::Mods) {
+                (content_w - 220.0).max(60.0)
+            } else {
+                content_w
+            };
+            let header = ui.fit_text(Face::SemiBold, 19.0, &header, header_width);
             ui.text(
                 Face::SemiBold,
                 19.0,
                 content_x,
                 header_y,
                 my3_text(),
-                if page == Page::Mods {
-                    "Mods"
-                } else if page == Page::Shaders {
-                    "Shader Packs"
-                } else {
-                    "Resource Packs"
-                },
+                &header,
             );
             if matches!(page, Page::Shaders | Page::Mods) {
                 use crate::ha_launcher::shader_catalog::Origin;
@@ -2039,7 +2046,7 @@ impl Launcher {
                 x + 22.0,
                 y + 21.0,
                 my3_text(),
-                "Set up Starling",
+                &horizon_client::lang::get_or("night.launcher.setup", "Set up NIGHT"),
             );
             ui.text(
                 Face::Regular,
@@ -2109,7 +2116,7 @@ impl Launcher {
                 x + 22.0,
                 y + 24.0,
                 my3_text(),
-                "Exit Starling?",
+                &horizon_client::lang::get_or("night.launcher.exit", "Exit NIGHT?"),
             );
             let bw = (width - 52.0) * 0.5;
             button(
@@ -3801,7 +3808,7 @@ impl Launcher {
                 content_x,
                 62.0 + slide_y,
                 my3_text(),
-                "Settings",
+                &horizon_client::lang::get_or("night.launcher.settings", "NIGHT Settings"),
             );
 
             let cards: [(Icon, &str, &str, Action); 6] = [
@@ -3826,7 +3833,7 @@ impl Launcher {
                 (
                     Icon::Flask,
                     "Experimental Stuff",
-                    "Unstable features. We put the weird shit here.",
+                    "Features still under development; use with care.",
                     Action::SettingsCat(SettingsCategory::Experimental),
                 ),
                 (
