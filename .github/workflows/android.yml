@@ -61,12 +61,12 @@ jobs:
         with:
           shared-key: night-rust-checks
       - name: Check formatting
-        run: cargo fmt --all -- --check
+        run: python3 tools/ci/annotate_failure.py cargo fmt --all -- --check
       - name: Build test helper and run workspace tests
         run: |
-          cargo build -p horizon-mod-package --features runtime-process --example holder_actor
-          cargo test --workspace --lib --bins --tests
-          cargo test --workspace --doc
+          python3 tools/ci/annotate_failure.py cargo build -p horizon-mod-package --features runtime-process --example holder_actor
+          python3 tools/ci/annotate_failure.py cargo test --workspace --lib --bins --tests
+          python3 tools/ci/annotate_failure.py cargo test --workspace --doc
 
   apk:
     needs: rust-checks
@@ -170,7 +170,7 @@ jobs:
         # native_build.sh makes, named after them.
         run: |
           if [ -z "$MODS" ]; then
-            python packaging/android/build_apk.py --abi "$ABI" --profile "$PROFILE" $VARIANT ${{ inputs.keep_symbols && '--keep-symbols' || '' }}
+            python3 tools/ci/annotate_failure.py python3 packaging/android/build_apk.py --abi "$ABI" --profile "$PROFILE" $VARIANT ${{ inputs.keep_symbols && '--keep-symbols' || '' }}
             exit 0
           fi
           bundles=()
