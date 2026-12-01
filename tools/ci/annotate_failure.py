@@ -31,7 +31,7 @@ def main():
         for start in range(0, len(text), 6000):
             chunk = text[start:start + 6000].replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
             print(f"::error::{chunk}", flush=True)
-    return result if result > 0 else 128 - result
+    return result if result >= 0 else 128 - result
 
 
 if __name__ == "__main__":
